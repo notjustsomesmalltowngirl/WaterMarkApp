@@ -86,7 +86,7 @@ class WaterMarkerApp:
         )
 
         self.save_button.config(bg=self.COLOR)
-        self.save_button.place(x=560, y=60)
+        # self.save_button.place(x=560, y=60)
 
         self.color_label = tk.Label(
             self.container_frame, text='Color: ', bg=self.COLOR,
@@ -98,9 +98,10 @@ class WaterMarkerApp:
 
         self.submit_color = tk.Button(self.container_frame, text='Submit', command=self.get_color, bg=self.COLOR)
         self.submit_color.place(x=200, y=140)
-    def show_view_button(self):
+    def show_view_and_save_button(self):
         if self.mark and self.image_path and self.watermark_color:
-            self.view_button.place(x=560, y=20)  # allow user to view the image
+            self.view_button.place(x=560, y=20)  # show view button
+            self.save_button.place(x=560, y=60)  # show save button
             return
 
     def get_color(self):
@@ -108,7 +109,7 @@ class WaterMarkerApp:
         self.watermark_color = self.color_entry.get()
         self.color_entry.delete(0, tk.END)
         self.mark_entry.focus_set()
-        self.show_view_button()
+        self.show_view_and_save_button()
         if not self.watermark_color:
             messagebox.showerror('Error', 'Input A color.')
 
@@ -218,7 +219,7 @@ class WaterMarkerApp:
             self.mark = mark
             self.mark_entry.delete(0, tk.END)
             self.color_entry.focus_set()
-            self.show_view_button()
+            self.show_view_and_save_button()
         else:
             messagebox.showerror('Error', f'Should not be more than {max_chars} characters.')
             return
