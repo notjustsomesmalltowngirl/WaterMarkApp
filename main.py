@@ -1,25 +1,43 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox
-from PIL import Image, ImageTk
+from PIL import Image, ImageTk, ImageDraw, ImageFont
+# background image from Unsplash,
 class WaterMarkerApp:
     def __init__(self, root, width, height):
         self.WIDTH = width
         self.HEIGHT = height
         self.COLOR = '#b3cbe0'
         self.image_path = None
+        self.mark = None
+        self.marked_image_path = None
         self.root = root
-        self.OPTIONS = ["Top", "Bottom", "Center"]
+        self.watermark_color = None
+        self.pil_img = None
+        self.watermark_img = None
+        self.marked_up_img = None
+
+
+        self.POS_OPTIONS = {
+            'Top-Left': [0, 3, 120, 20],
+            'Top-Right': [480, 3, 600, 20],
+            'Bottom-Left': [0, 583, 120, 600],
+            'Bottom-Right': [480, 583, 600, 600],
+            'Center': [230, 288, 350, 305]
+        }
 
         self.root.bind("<Button-1>", self.print_coord)
         self.root.title('WaterMark-er')
         self.root.geometry(f'{width}x{height}')
-        self.root.resizable(False, False)
+        # self.root.resizable(False, False)
 
 
         self.canvas = tk.Canvas(
             self.root,
             width=self.WIDTH, height=self.HEIGHT, highlightthickness=0
         )
+
+        self.canvas_bg = None
+        self.canvas_text = None
         self.canvas.pack()
         self.load_background_image('images/bg2.jpg')
 
@@ -35,21 +53,31 @@ class WaterMarkerApp:
         self.upload_button.config(bg=self.COLOR)
         self.upload_button.place(x=1, y=20)
 
-        self.text_label = tk.Label(self.container_frame, text='WaterMark text: ', bg=self.COLOR)
-        self.text_label.place(x=1, y=60)
+        self.mark_label = tk.Label(self.container_frame, text='WaterMark text: ', bg=self.COLOR)
+        self.mark_label.place(x=1, y=60)
 
-        self.entry = tk.Entry(self.container_frame)
-        self.entry.focus_set()
-        self.entry.place(x=100, y=60)
+        self.mark_entry = tk.Entry(self.container_frame)
+        self.mark_entry.focus_set()
+        self.mark_entry.place(x=100, y=60)
+
+        self.submit_mark = tk.Button(self.container_frame, text='Submit', bg=self.COLOR, command=self.process_watermark)
+        self.submit_mark.place(x=240, y=60)
 
         self.position_label = tk.Label(self.container_frame, text='Position: ', bg=self.COLOR)
         self.position_label.place(x=1, y=100)
 
+        self.options_list = [k for k in self.POS_OPTIONS]
+
         self.selected_option = tk.StringVar(self.container_frame)
-        self.selected_option.set(self.OPTIONS[0])
-        self.option_menu = tk.OptionMenu(self.container_frame, self.selected_option, *self.OPTIONS)
+        self.selected_option.set(self.options_list[0])
+        self.mark_pos = self.selected_option
+        self.option_menu = tk.OptionMenu(self.container_frame, self.selected_option, *self.options_list, command=self.on_option_change)
         self.option_menu.place(x=70, y=100)
         self.option_menu.config(width=6, bg=self.COLOR)
+
+        self.view_button = tk.Button(
+            self.container_frame, text='View', bg=self.COLOR, command=self.display_image
+        )
 
         self.save_button = tk.Button(
             self.container_frame,
@@ -58,23 +86,48 @@ class WaterMarkerApp:
         )
 
         self.save_button.config(bg=self.COLOR)
-        self.save_button.place(x=1, y=140)
+        self.save_button.place(x=560, y=60)
+
+        self.color_label = tk.Label(
+            self.container_frame, text='Color: ', bg=self.COLOR,
+        )
+        self.color_label.place(x=1, y=140)
+
+        self.color_entry = tk.Entry(self.container_frame)
+        self.color_entry.place(x=60, y=140)
+
+        self.submit_color = tk.Button(self.container_frame, text='Submit', command=self.get_color, bg=self.COLOR)
+        self.submit_color.place(x=200, y=140)
+    def show_view_button(self):
+        if self.mark and self.image_path and self.watermark_color:
+            self.view_button.place(x=560, y=20)  # allow user to view the image
+            return
+
+    def get_color(self):
+        if self.no_img_error(): return
+        self.watermark_color = self.color_entry.get()
+        self.color_entry.delete(0, tk.END)
+        self.mark_entry.focus_set()
+        self.show_view_button()
+        if not self.watermark_color:
+            messagebox.showerror('Error', 'Input A color.')
+
+    def on_option_change(self, *args):
+        self.mark_pos = self.selected_option
 
     def print_coord(self, event):
         print(f'pos x={event.x}, y={event.y}')
 
-    def load_background_image(self, image_path):
-            pil_img = Image.open(image_path).convert('RGBA')
+    def load_background_image(self, bg_image_path):
+            pil_img = Image.open(bg_image_path).convert('RGBA')
             pil_img = pil_img.resize((self.HEIGHT, self.WIDTH), Image.Resampling.LANCZOS)
             self.bg_img = ImageTk.PhotoImage(pil_img)
             self.canvas_bg = self.canvas.create_image(self.HEIGHT/2, self.WIDTH/2, image=self.bg_img,)
-            self.canvas.create_text(
+            self.canvas_text = self.canvas.create_text(
                 45, 250, text='WaterMark💦\nYour\nPictures\nAnd\nSave\nThem',
                 fill='#3a4854', font=("Helvetica", 30, "italic"),
                 anchor="w"
             )
-
-
     def upload_image(self):
         try:
             file_types = [
@@ -90,23 +143,100 @@ class WaterMarkerApp:
             )
             if image_path:
                 self.image_path = image_path
-                messagebox.showinfo('File selected', f'Image path: {image_path}')
-                print('Selected image: ', image_path)
-                # self.root.after(1000, lambda: self.display_image(self.image_path))
-                # self.display_image(self.image_path)
+                messagebox.showinfo('File selected', f'Image path:\n{image_path}')
+                self.pil_img = Image.open(image_path).convert('RGBA')
             else:
                 messagebox.showerror('Error', f'Upload an Image.')
         except Exception as e:
-            messagebox.showerror('Error', f'An error occurred {e}')
+            messagebox.showerror('Error', f'An error occurred\n{e}.')
+    def mark_up_image(self):
+        if not self.pil_img:
+            messagebox.showwarning('Warning', 'Please load an image first.')
+            return
+        self.pil_img = self.pil_img.resize((self.HEIGHT, self.WIDTH), Image.Resampling.LANCZOS)
+        self.marked_up_img = self.pil_img.copy().convert("RGBA")
+        coordinates = self.POS_OPTIONS[self.mark_pos.get()]
+        if self.watermark_color:
+            try:
+                self.create_watermark_img(
+                    coordinates[0], coordinates[1], coordinates[2],
+                    coordinates[3], self.watermark_color, 0.5
+                )
+            except Exception as e:
+                messagebox.showerror('Error', f'Error creating watermark image: {e}')
+                return
+        else:
+            messagebox.showerror('Error', 'Input a color.')
+            return
+        paste_position = (coordinates[0], coordinates[1])
+        self.marked_up_img.paste(self.watermark_img, paste_position, self.watermark_img)
 
-    def display_image(self, image_path):
-        pil_img = Image.open(image_path).convert('RGBA')
-        self.tk_img = ImageTk.PhotoImage(pil_img)
-        # self.canvas.itemconfig()
 
-        # self.canvas.place(x=0, y=0, relwidth=1, relheight=1)
+
+    def display_image(self):
+        self.mark_up_image()
+        self.tk_img = ImageTk.PhotoImage(self.marked_up_img)
+        # update canvas to show image
+        self.canvas.itemconfig(self.canvas_bg, image=self.tk_img)
+        self.canvas.itemconfig(self.canvas_text, text='')
+
+    def validate_length(self, text, max_chars):
+        return len(text.strip()) <= max_chars
+
+    def create_watermark_img(self, x1, y1, x2, y2, fill_color, alpha):
+        width = x2 - x1
+        height = y2 - y1
+        rectangle_image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(rectangle_image)
+
+        r, g, b = root.winfo_rgb(fill_color)
+        r, g, b = r // 256, g // 256, b // 256
+        fill_rgba = (r, g, b, int(alpha * 255))
+        draw.rectangle([0, 0, width, height], fill=fill_rgba)
+        if self.mark:
+            try:
+                font = ImageFont.truetype("Helvetica.ttf", 10)
+            except IOError:
+                font = ImageFont.load_default()
+            text_anchor_pos = (width / 2, height / 2)
+            draw.text(text_anchor_pos, self.mark, fill='white', font=font, anchor='mm')
+        self.watermark_img = rectangle_image
+
+    def no_img_error(self):
+        if not self.image_path:
+            messagebox.showerror('Error', 'Upload an Image first')
+            return True
+        return False
+    def process_watermark(self):
+        if self.no_img_error(): return
+        mark = self.mark_entry.get().strip()
+        max_chars = 15
+        if mark == '':
+            messagebox.showerror('Error', f'Should contain at least 1 character.')
+            return
+        if self.validate_length(mark, max_chars):
+            self.mark = mark
+            self.mark_entry.delete(0, tk.END)
+            self.color_entry.focus_set()
+            self.show_view_button()
+        else:
+            messagebox.showerror('Error', f'Should not be more than {max_chars} characters.')
+            return
     def save_image(self):
-        ...
+        if not self.marked_up_img:
+            print('No image to save')
+            messagebox.showwarning('Warning', 'No image to save, upload an Image')
+            return
+        self.marked_image_path = filedialog.asksaveasfilename(
+            title='Save Image: ', defaultextension='.png',
+            filetypes=[("PNG files", "*.png"), ("JPEG files", "*.jpg")]
+        )
+        if self.marked_image_path:
+            try:
+                self.marked_up_img.save(self.marked_image_path)
+                messagebox.showinfo('Image saved', f'Image saved successfully to {self.marked_image_path}')
+            except Exception as e:
+                messagebox.showerror('Error', f'Error saving Image: {e}')
 
 if __name__ == '__main__':
     root = tk.Tk()
