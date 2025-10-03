@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk, ImageDraw, ImageFont
-# background image from Unsplash,
+# background image from Unsplash
 class WaterMarkerApp:
     def __init__(self, root, width, height):
         self.WIDTH = width
@@ -14,7 +14,8 @@ class WaterMarkerApp:
         self.watermark_color = None
         self.pil_img = None
         self.watermark_img = None
-        self.marked_up_img = None
+        self.marked_up_img_to_save = None
+        self.image_to_display = None
 
 
         self.POS_OPTIONS = {
@@ -24,11 +25,9 @@ class WaterMarkerApp:
             'Bottom-Right': [480, 583, 600, 600],
             'Center': [230, 288, 350, 305]
         }
-
-        self.root.bind("<Button-1>", self.print_coord)
         self.root.title('WaterMark-er')
         self.root.geometry(f'{width}x{height}')
-        # self.root.resizable(False, False)
+        self.root.resizable(False, False)
 
 
         self.canvas = tk.Canvas(
@@ -116,8 +115,6 @@ class WaterMarkerApp:
     def on_option_change(self, *args):
         self.mark_pos = self.selected_option
 
-    def print_coord(self, event):
-        print(f'pos x={event.x}, y={event.y}')
 
     def load_background_image(self, bg_image_path):
             pil_img = Image.open(bg_image_path).convert('RGBA')
@@ -150,18 +147,38 @@ class WaterMarkerApp:
                 messagebox.showerror('Error', f'Upload an Image.')
         except Exception as e:
             messagebox.showerror('Error', f'An error occurred\n{e}.')
+
+
     def mark_up_image(self):
         if not self.pil_img:
             messagebox.showwarning('Warning', 'Please load an image first.')
             return
-        self.pil_img = self.pil_img.resize((self.HEIGHT, self.WIDTH), Image.Resampling.LANCZOS)
-        self.marked_up_img = self.pil_img.copy().convert("RGBA")
-        coordinates = self.POS_OPTIONS[self.mark_pos.get()]
+        self.image_to_display = self.pil_img.resize((self.HEIGHT, self.WIDTH), Image.Resampling.LANCZOS)
+        self.marked_up_img_to_save = self.pil_img.copy().convert("RGBA")
+        # coordinates = self.POS_OPTIONS[self.mark_pos.get()]
+        original_width, original_height = self.pil_img.size
+        canvas_width, canvas_height = 600, 600
+        scale_x = original_width / canvas_width
+        scale_y = original_height / canvas_height
+
+        # Get canvas coordinates from the user's selection
+        coords_canvas = self.POS_OPTIONS[self.mark_pos.get()]
+        x1_canvas, y1_canvas, x2_canvas, y2_canvas = coords_canvas
+
+        # Calculate scaled coordinates for the unresized image
+        x1_save, y1_save = int(x1_canvas * scale_x), int(y1_canvas * scale_y)
+        x2_save, y2_save = int(x2_canvas * scale_x), int(y2_canvas * scale_y)
         if self.watermark_color:
             try:
-                self.create_watermark_img(
-                    coordinates[0], coordinates[1], coordinates[2],
-                    coordinates[3], self.watermark_color, 0.5
+                watermark_img_show = self.create_watermark_img(
+                    x1_canvas, y1_canvas, x2_canvas, y2_canvas,
+                    self.watermark_color, 0.5
+                )
+
+                # Create watermark image for saving (using the scaled coordinates)
+                watermark_img_save = self.create_watermark_img(
+                    x1_save, y1_save, x2_save, y2_save,
+                    self.watermark_color, 0.5
                 )
             except Exception as e:
                 messagebox.showerror('Error', f'Error creating watermark image: {e}')
@@ -169,14 +186,16 @@ class WaterMarkerApp:
         else:
             messagebox.showerror('Error', 'Input a color.')
             return
-        paste_position = (coordinates[0], coordinates[1])
-        self.marked_up_img.paste(self.watermark_img, paste_position, self.watermark_img)
+        self.image_to_display.paste(watermark_img_show, (x1_canvas, y1_canvas), watermark_img_show)
+
+        self.marked_up_img_to_save = self.pil_img.copy().convert("RGBA")
+        self.marked_up_img_to_save.paste(watermark_img_save, (x1_save, y1_save), watermark_img_save)
 
 
 
     def display_image(self):
         self.mark_up_image()
-        self.tk_img = ImageTk.PhotoImage(self.marked_up_img)
+        self.tk_img = ImageTk.PhotoImage(self.image_to_display)
         # update canvas to show image
         self.canvas.itemconfig(self.canvas_bg, image=self.tk_img)
         self.canvas.itemconfig(self.canvas_text, text='')
@@ -196,12 +215,13 @@ class WaterMarkerApp:
         draw.rectangle([0, 0, width, height], fill=fill_rgba)
         if self.mark:
             try:
-                font = ImageFont.truetype("Helvetica.ttf", 10)
+                font = ImageFont.truetype("Helvetica.ttf", 15)
             except IOError:
                 font = ImageFont.load_default()
             text_anchor_pos = (width / 2, height / 2)
             draw.text(text_anchor_pos, self.mark, fill='white', font=font, anchor='mm')
         self.watermark_img = rectangle_image
+        return self.watermark_img
 
     def no_img_error(self):
         if not self.image_path:
@@ -224,7 +244,7 @@ class WaterMarkerApp:
             messagebox.showerror('Error', f'Should not be more than {max_chars} characters.')
             return
     def save_image(self):
-        if not self.marked_up_img:
+        if not self.marked_up_img_to_save:
             print('No image to save')
             messagebox.showwarning('Warning', 'No image to save, upload an Image')
             return
@@ -234,7 +254,7 @@ class WaterMarkerApp:
         )
         if self.marked_image_path:
             try:
-                self.marked_up_img.save(self.marked_image_path)
+                self.marked_up_img_to_save.save(self.marked_image_path)
                 messagebox.showinfo('Image saved', f'Image saved successfully to {self.marked_image_path}')
             except Exception as e:
                 messagebox.showerror('Error', f'Error saving Image: {e}')
